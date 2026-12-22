@@ -80,7 +80,10 @@ export function supabaseDb(sb: SupabaseClient, { live = true }: { live?: boolean
   /** Also refetch now and then, and when the view comes back — Realtime can drop while a phone sleeps. */
   const watch = (refetch: () => void) => {
     const off = hub?.add(refetch) ?? (() => undefined);
-    const every = setInterval(refetch, 60_000);
+    const every = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      refetch();
+    }, 60_000);
     const onShow = () => {
       if (typeof document !== 'undefined' && !document.hidden) refetch();
     };
@@ -123,11 +126,27 @@ export function supabaseDb(sb: SupabaseClient, { live = true }: { live?: boolean
     },
     onSnapshot(next, error) {
       let alive = true;
+      let inFlight = false;
+      let again = false;
       const refetch = () => {
-        get().then(
-          (s) => alive && next(s),
-          (e) => alive && error?.(e as DbError),
-        );
+        if (!alive) return;
+        if (inFlight) {
+          again = true;
+          return;
+        }
+        inFlight = true;
+        get()
+          .then(
+            (s) => alive && next(s),
+            (e) => alive && error?.(e as DbError),
+          )
+          .finally(() => {
+            inFlight = false;
+            if (again && alive) {
+              again = false;
+              refetch();
+            }
+          });
       };
       refetch();
       const stop = watch(refetch);
