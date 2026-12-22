@@ -1,7 +1,7 @@
 import s from './Index.module.css';
 import type { Task } from '../types';
 import { lot, rowMeta } from '../lib/format';
-import { canApprove } from '../lib/review';
+import { canApprove, isAwaitingBarbara, isRobotQueued } from '../lib/review';
 
 /** The first open lot of the tab, set solid. Rotates to the next one once it is done. */
 export function Hero({
@@ -20,8 +20,8 @@ export function Hero({
   onDone: () => void;
 }) {
   const [lead, tail] = rowMeta(task, now);
-  const awaitingBarbara = !!task.prepared && !task.prepared.completed && ['barbara', 'changes'].includes(task.prepared.review);
-  const queued = task.prepared?.robot?.state === 'queued';
+  const awaitingBarbara = isAwaitingBarbara(task);
+  const queued = isRobotQueued(task);
   const unready = !task.done && !canApprove(task);
   return (
     <section className={s.hero}>

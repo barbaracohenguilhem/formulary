@@ -1,7 +1,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { bodyText } from '../frontend/src/lib/gmail';
 import { flagsOf, readLot, toTask, type LotDoc } from '../frontend/src/lib/inbox';
-import { canApprove, isBarbaraPending, reviewPatch } from '../frontend/src/lib/review';
+import {
+  AWAITING_BARBARA_REVIEWS,
+  BARBARA_REVIEWS,
+  canApprove,
+  isAwaitingBarbara,
+  isBarbaraPending,
+  isBarbaraReview,
+  isRobotQueued,
+  reviewPatch,
+} from '../frontend/src/lib/review';
 
 const BEFORE = '2026-10-07T10:00:00.000Z';
 const NOW = '2026-10-07T12:00:00.000Z';
@@ -215,4 +225,31 @@ test('stale or invalid decisions fail instead of silently overwriting workflow s
   rejectsCode(() => reviewPatch(lot({ review: 'barbara', completed: true }), 'barbara', { kind: 'return', proposal: 'Updated reply.' }, NOW), 'review_conflict');
   rejectsCode(() => reviewPatch(lot(), 'carla', { kind: 'feedback', note: '   ', mode: 'voice', secs: 12 }, NOW), 'review_invalid');
   rejectsCode(() => reviewPatch(lot({ review: 'barbara' }), 'barbara', { kind: 'return', proposal: '\n  ' }, NOW), 'review_invalid');
+});
+
+test('shared review predicates agree on actionable Barbara statuses, awaiting-Barbara states, and queued robot states', () => {
+  assert.deepEqual(BARBARA_REVIEWS, ['approved', 'barbara', 'changes']);
+  assert.deepEqual(AWAITING_BARBARA_REVIEWS, ['barbara', 'changes']);
+
+  for (const review of ['pending', 'approved', 'barbara', 'changes'] as const) {
+    assert.equal(isBarbaraReview(review), review !== 'pending', `isBarbaraReview(${review})`);
+    const openTask = task(lot({ review }));
+    const completedTask = task(lot({ review, completed: true }));
+    assert.equal(isAwaitingBarbara(openTask), review === 'barbara' || review === 'changes', `isAwaitingBarbara(${review})`);
+    assert.equal(isAwaitingBarbara(completedTask), false, `completed isAwaitingBarbara(${review})`);
+  }
+  assert.equal(isAwaitingBarbara({ ...task(lot()), prepared: undefined }), false);
+
+  assert.equal(isRobotQueued(task(lot({ robot: { state: 'queued', at: NOW } }))), true);
+  for (const state of ['preparing', 'revising', 'failed'] as const) {
+    assert.equal(isRobotQueued(task(lot({ robot: { state, at: NOW } }))), false, `robot ${state}`);
+  }
+  assert.equal(isRobotQueued(task(lot({ robot: null }))), false);
+  assert.equal(isRobotQueued({ ...task(lot()), prepared: undefined }), false);
+});
+
+test('roughText HTML decoding unescapes &apos; and decodes &amp; last without double-unescaping', () => {
+  assert.equal(typeof DOMParser, 'undefined', 'Node unit tests exercise the roughText fallback path');
+  const html = '<p>Carla&apos;s&nbsp;&quot;update&quot; &lt;draft&gt; &#39;ok&#39; &amp; &amp;lt;tag&amp;gt; &amp;quot;x&amp;quot; &amp;#39;</p>';
+  assert.equal(bodyText({ htmlBody: html }), `Carla's "update" <draft> 'ok' & &lt;tag&gt; &quot;x&quot; &#39;`);
 });

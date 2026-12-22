@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import s from './Join.module.css';
-import type { JoinAsk } from '../store/model';
+import type { JoinRequest } from '../lib/cloud';
 
 type Decide = (id: string, words: string | null) => Promise<boolean>;
 
@@ -8,7 +8,7 @@ type Decide = (id: string, words: string | null) => Promise<boolean>;
  * A device asking to join. Its words are never shown here: she types the two words the
  * new phone shows, so an ask from a stranger can't be allowed by a stray tap.
  */
-export function JoinRequests({ joins, onDecide }: { joins: JoinAsk[]; onDecide: Decide }) {
+export function JoinRequests({ joins, onDecide }: { joins: JoinRequest[]; onDecide: Decide }) {
   if (joins.length === 0) return null;
   return (
     <>
@@ -19,7 +19,7 @@ export function JoinRequests({ joins, onDecide }: { joins: JoinAsk[]; onDecide: 
   );
 }
 
-function JoinCard({ ask, onDecide }: { ask: JoinAsk; onDecide: Decide }) {
+function JoinCard({ ask, onDecide }: { ask: JoinRequest; onDecide: Decide }) {
   const [words, setWords] = useState('');
   const [busy, setBusy] = useState(false);
   const ready = words.trim().split(/[^A-Za-z]+/).filter(Boolean).length === 2;

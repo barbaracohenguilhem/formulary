@@ -5,7 +5,7 @@ import { TabBar } from '../components/TabBar';
 import { SkeletonRow, TaskRow } from '../components/TaskRow';
 import { Reg } from '../components/Reg';
 import { JoinRequests } from '../components/Join';
-import type { JoinAsk } from '../store/model';
+import type { JoinRequest } from '../lib/cloud';
 import type { Tab, Task } from '../types';
 import type { ListView } from '../store/useFormulary';
 import type { Mode, Robot, Sync } from '../store/model';
@@ -55,7 +55,7 @@ export function IndexScreen({
   connected: boolean;
   canWrite: boolean | null;
   backend?: 'artifact' | 'cloud';
-  joins?: JoinAsk[];
+  joins?: JoinRequest[];
   onDecideJoin?: (id: string, words: string | null) => Promise<boolean>;
   onConnectGmail?: () => void;
   onTab: (t: Tab) => void;

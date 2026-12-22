@@ -6,7 +6,8 @@ import { JoinRequests } from '../components/Join';
 import { headerDate, lot, stamp, clock } from '../lib/format';
 import { isBarbaraPending } from '../lib/review';
 import type { Failure } from '../lib/failure';
-import type { JoinAsk, Sync } from '../store/model';
+import type { JoinRequest } from '../lib/cloud';
+import type { Sync } from '../store/model';
 import type { Task } from '../types';
 
 function reviewedDate(task: Task) {
@@ -34,7 +35,7 @@ export function ReviewScreen({
   sync: Sync;
   failure: Failure | null;
   pending: Record<string, true>;
-  joins: JoinAsk[];
+  joins: JoinRequest[];
   onDecideJoin: (id: string, words: string | null) => Promise<boolean>;
   onOpen: (task: Task) => void;
   onSync: () => void;

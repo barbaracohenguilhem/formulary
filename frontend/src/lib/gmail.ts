@@ -140,19 +140,15 @@ export function bodyText(m: Record<string, unknown>): string {
 
 /** Without a DOM: cut quoted history by its markers, then drop the tags. Never renders anything. */
 function roughText(html: string): string {
-  return html
-    .replace(/<(script|style|head|title)[\s\S]*?<\/\1>/gi, ' ')
-    .replace(/<blockquote[\s\S]*$/i, ' ')
-    .replace(/<div[^>]*class="[^"]*gmail_quote[\s\S]*$/i, ' ')
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/(p|div|li|tr|h[1-4])>/gi, '\n')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)));
+  return unescapeHtml(
+    html
+      .replace(/<(script|style|head|title)[\s\S]*?<\/\1>/gi, ' ')
+      .replace(/<blockquote[\s\S]*$/i, ' ')
+      .replace(/<div[^>]*class="[^"]*gmail_quote[\s\S]*$/i, ' ')
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<\/(p|div|li|tr|h[1-4])>/gi, '\n')
+      .replace(/<[^>]+>/g, ' '),
+  );
 }
 
 function htmlText(html: string): string {
