@@ -378,11 +378,42 @@ function knownSender(sender: string, c: RobotConfig) {
   });
 }
 
+const PUBLIC_MAIL_DOMAINS = new Set([
+  'gmail.com',
+  'googlemail.com',
+  'outlook.com',
+  'hotmail.com',
+  'live.com',
+  'msn.com',
+  'yahoo.com',
+  'ymail.com',
+  'icloud.com',
+  'me.com',
+  'mac.com',
+  'proton.me',
+  'protonmail.com',
+  'pm.me',
+  'aol.com',
+  'fastmail.com',
+  'gmx.com',
+  'zoho.com',
+  'hey.com',
+  'uol.com.br',
+  'bol.com.br',
+  'terra.com.br',
+  'ig.com.br',
+  'globo.com',
+]);
+
 /** Its own warning, or ours: payment words from a sender the studio doesn't know. */
 function riskOf(model: unknown, text: string, sender: string, c: RobotConfig): string | undefined {
   const said = s(model, 200);
-  const known = knownSender(sender, c) || sender.endsWith(`@${c.mailbox.split('@')[1] ?? '—'}`);
   if (said) return said;
+  const who = sender.trim().toLowerCase();
+  const mailbox = c.mailbox.trim().toLowerCase();
+  const domain = mailbox.includes('@') ? mailbox.split('@').pop() ?? '' : '';
+  const sameStudioDomain = !!domain && !PUBLIC_MAIL_DOMAINS.has(domain) && who.endsWith(`@${domain}`);
+  const known = knownSender(sender, c) || (!!mailbox && who === mailbox) || sameStudioDomain;
   if (PAYMENT.test(text) && !known) return 'mentions payment or bank details from a sender the studio doesn’t know';
   return undefined;
 }
@@ -799,7 +830,8 @@ export async function draft(ctx: DraftCtx, id: string, revision?: { notes: strin
   const o = answer && typeof answer === 'object' && !Array.isArray(answer) ? (answer as Record<string, unknown>) : {};
   const answering = revision?.notes[revision.notes.length - 1];
   const next = draftOf(o, revision ? 'revision' : 'thread', answering);
-  const risk = riskOf(o.risk, thread.slice(0, 4000), lot.senderEmail ?? '', config);
+  const riskText = [lot.subject, thread, next.proposal].filter(Boolean).join('\n');
+  const risk = riskOf(o.risk, riskText, lot.senderEmail ?? '', config);
 
   try {
     await serial(id, async () => {
