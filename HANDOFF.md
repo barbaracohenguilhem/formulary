@@ -277,7 +277,7 @@ microfone físico, pareamento real das duas pessoas ou execução atual da rotin
 - [review](./frontend/src/lib/review.ts): transições e validações do fluxo.
 - [useFormulary](./frontend/src/store/useFormulary.ts): persistência, assinaturas e robô.
 - [Testes de lógica](./tests/review.test.ts) e [testes no navegador](./tests/browser.mjs).
-- [Build estático](./scripts/build-site.mjs) e [configuração Vercel](./vercel.json).
+- [Build estático](./scripts/build-site.mjs), [preparo estático](./scripts/stage-static.mjs) e [cabeçalhos Cloudflare Pages](./_headers).
 
 Este documento contém apenas contexto e identificadores operacionais. Credenciais,
 tokens e conteúdo de e-mails reais não devem ser acrescentados aqui.

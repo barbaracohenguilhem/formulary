@@ -1,4 +1,4 @@
-// Vercel builds the already-tested static release committed to this repository.
+// Cloudflare Pages stages the already-tested static release committed to this repository.
 // No dependency installation, cloud credentials, or remote frontend rebuild is needed.
 import { cpSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 
