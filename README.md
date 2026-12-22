@@ -7,7 +7,6 @@ validações, pendências e bloqueios de publicação ao encerrar em 07/10/2026.
 **Publicado no Cloudflare Pages:** [formulary-bfk.pages.dev](https://formulary-bfk.pages.dev/).
 O endereço novo exige parear os dispositivos novamente. O teste com Carla e
 Barbara em dispositivos reais ainda está pendente; detalhes em [HANDOFF.md](./HANDOFF.md).
-As configurações Vercel abaixo ficam apenas como histórico.
 
 O Pages está ligado à branch `copilot/summarize-last-3-merged-prs`, com framework
 None, comando `node scripts/stage-static.mjs`, saída `dist` e
@@ -108,13 +107,13 @@ of this patch.
 generates matching CSP hashes. Neither command publishes the site. Frontend
 environment files are ignored by Git. Use only public browser credentials.
 
-[vercel.json](./vercel.json) publishes the committed static release using
+Cloudflare Pages publishes the committed static release using
 [scripts/stage-static.mjs](./scripts/stage-static.mjs). It copies only the built
-site into the deployment output and carries the security headers that Vercel
-does not read from `_headers`. This avoids rebuilding the frontend on the host
-without its local cloud configuration. Build locally and commit the generated
-assets before deploying. The configuration does not connect or publish a project
-by itself.
+site and [`_headers`](./_headers) into `dist/` so Cloudflare Pages serves the
+configured security and cache headers directly. This avoids rebuilding the
+frontend on the host without its local cloud configuration. Build locally and
+commit the generated assets before deploying. The script does not connect or
+publish a project by itself.
 
 Without cloud configuration, development uses the original fictional seed data.
 `/#inbox` on the dev server enables the existing fictional inbox fixture.
