@@ -24,7 +24,7 @@ export const stamp = (d: Date) => `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.
 /** "16.09" */
 export const shortStamp = (d: Date) => `${pad(d.getDate())}.${pad(d.getMonth() + 1)}`;
 
-export const sameDay = (a: Date, b: Date) => stamp(a) === stamp(b);
+const sameDay = (a: Date, b: Date) => stamp(a) === stamp(b);
 
 /** "wed 16.09.2026" — the header date, uppercased by CSS. */
 export const headerDate = (d: Date) => `${DAYS[d.getDay()]} ${stamp(d)}`;
@@ -36,7 +36,7 @@ export const dayLabel = (d: Date) => `${DAYS[d.getDay()]} ${shortStamp(d)}`;
 export const clock = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 
 /** "today 09:41" · "yesterday 17:20" · "mon 15.09" — when something arrived. */
-export const relStamp = (d: Date, today = new Date()) => {
+const relStamp = (d: Date, today = new Date()) => {
   if (sameDay(d, today)) return `today ${clock(d)}`;
   if (sameDay(d, shiftDays(-1, today))) return `yesterday ${clock(d)}`;
   return dayLabel(d);
@@ -65,11 +65,11 @@ export const thisFriday = (from = new Date()) => {
  * When a lot reads as done on a row: the time if it was finished today,
  * otherwise the day it was filed.
  */
-export const doneLabel = (doneAt: DoneAt, today = new Date()) =>
+const doneLabel = (doneAt: DoneAt, today = new Date()) =>
   doneAt.date === stamp(today) ? doneAt.time : doneAt.date.slice(0, 5);
 
 /** The line under the name on a hand-written label: "today, 16:30" / "sat 19.09". */
-export const whenLabel = (bucket: Bucket, due: string) =>
+const whenLabel = (bucket: Bucket, due: string) =>
   bucket === 'today' && due !== 'today' ? `today, ${due}` : due;
 
 /** The line under the name on any label. */

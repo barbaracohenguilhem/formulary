@@ -11,8 +11,8 @@
  */
 import type { Mcp, McpResult } from './runtime';
 
-export const GMAIL = 'Gmail';
-export const TOOLS = { search: 'search_threads', get: 'get_thread' } as const;
+const GMAIL = 'Gmail';
+const TOOLS = { search: 'search_threads', get: 'get_thread' } as const;
 
 export type MessageMeta = {
   id: string;
@@ -36,7 +36,7 @@ const str = (v: unknown) => (v == null ? '' : String(v));
 const arr = (v: unknown) => (Array.isArray(v) ? v.map(str).filter(Boolean) : []);
 
 /** Gmail snippets arrive HTML-escaped ("AD&#39;s"). */
-export const unescapeHtml = (s: string) =>
+const unescapeHtml = (s: string) =>
   s
     .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
     .replace(/&quot;/g, '"')
@@ -49,12 +49,12 @@ export const unescapeHtml = (s: string) =>
 const safeUrl = (u: string) => (/^https:\/\/mail\.google\.com\//i.test(u) ? u : '');
 
 /** Which mailbox a thread was read from: the connector's own `authuser`. */
-export const mailboxOf = (viewUrl: string) => {
+const mailboxOf = (viewUrl: string) => {
   const m = viewUrl.match(/[?&]authuser=([^&#]+)/);
   return m ? decodeURIComponent(m[1]).toLowerCase() : '';
 };
 
-export function payloadOf(res: McpResult): Record<string, unknown> {
+function payloadOf(res: McpResult): Record<string, unknown> {
   let p: unknown = res?.payload;
   if (typeof p === 'string') {
     try {
@@ -88,7 +88,7 @@ const messageOf = (m: Record<string, unknown>): MessageMeta => {
   };
 };
 
-export function threadOf(t: Record<string, unknown>): ThreadMeta | null {
+function threadOf(t: Record<string, unknown>): ThreadMeta | null {
   const threadId = str(t.id || t.threadId);
   // unsent drafts are nobody's message yet
   const messages = (Array.isArray(t.messages) ? t.messages : [])
@@ -132,7 +132,7 @@ export async function listThreads(
 /* ——— the letter itself, as text ——— */
 
 /** Plain text of one message body, quoted history removed. DOMParser documents are inert: nothing loads or runs. */
-export function bodyText(m: Record<string, unknown>): string {
+function bodyText(m: Record<string, unknown>): string {
   const plain = str(m.plaintextBody || m.plainTextBody || m.textBody || m.bodyText || m.text);
   const text = plain ? plain : htmlText(str(m.htmlBody || m.body));
   return stripQuoted(text);

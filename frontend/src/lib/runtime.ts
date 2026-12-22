@@ -57,7 +57,7 @@ export type Db = {
   collection(path: string): Collection;
 };
 
-export type SampleOptions = {
+type SampleOptions = {
   signal?: AbortSignal;
   modelTier?: 'default' | 'complex' | 'quick';
   /** Cloud robot only (the artifact runtime ignores unknown members): the Claude model, effort, and output shape. */
@@ -84,7 +84,7 @@ export type User = {
 export const inArtifact = () => typeof window !== 'undefined' && !!window.claude;
 
 /** A capability namespace, or null when this view cannot run it. Never throws. */
-export async function use<T>(name: string, check: (ns: unknown) => boolean): Promise<T | null> {
+async function use<T>(name: string, check: (ns: unknown) => boolean): Promise<T | null> {
   if (!inArtifact()) return null;
   try {
     const ns = await window.claude!.use(name);

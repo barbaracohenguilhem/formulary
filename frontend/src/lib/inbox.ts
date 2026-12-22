@@ -61,7 +61,7 @@ export type DraftDoc = {
   answering?: string;
 };
 
-export type RobotMark = {
+type RobotMark = {
   state: 'queued' | 'preparing' | 'revising' | 'failed';
   at: string;
   note?: string;
@@ -69,9 +69,9 @@ export type RobotMark = {
 
 export type SlipEntry = { at: string; to: 'barbara' | 'the robot'; note: string; mode?: 'voice' | 'written'; secs?: number };
 
-export type RecentMessage = { from: string; at: number; snippet: string; ours: boolean };
+type RecentMessage = { from: string; at: number; snippet: string; ours: boolean };
 
-export type Fail = { code: string; at: string; text?: string };
+type Fail = { code: string; at: string; text?: string };
 
 export type LotDoc = {
   v: 1 | 2;
@@ -256,7 +256,7 @@ export const parseDate = (s: string | undefined): Date | null => {
 };
 
 /** How a due date reads on a row: "16:30" · "today" · "overdue 15.09" · "sat 20.09". */
-export function dueLead(due: Date | null, hasTime: boolean, now: Date): string {
+function dueLead(due: Date | null, hasTime: boolean, now: Date): string {
   if (!due) return '';
   const d0 = startOfDay(due);
   const t0 = startOfDay(now);

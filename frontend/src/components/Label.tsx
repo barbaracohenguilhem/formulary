@@ -143,5 +143,3 @@ export function SlipBlock({ slip, foot: footOverride }: { slip: Slip; foot?: str
     </div>
   );
 }
-
-export { s as labelStyles };

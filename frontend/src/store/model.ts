@@ -1,5 +1,5 @@
-import type { Context, Screen, Slip, SlipMode, Tab, Task, TaskEvent, FeedbackRecipient, FeedbackTone, FeedbackUpload } from '../types';
-import { OWNER, STUDIO, seedTasks } from '../data/seed';
+import type { Context, Screen, Slip, SlipMode, Tab, Task, TaskEvent } from '../types';
+import { STUDIO, seedTasks } from '../data/seed';
 import { clock, dayLabel, doneStampAt, shiftDays, stamp, thisFriday } from '../lib/format';
 import { bucketOf } from '../lib/inbox';
 import type { Failure } from '../lib/failure';
@@ -34,7 +34,7 @@ export type Robot = {
   routine?: boolean;
 };
 
-export const idleRobot = (): Robot => ({
+const idleRobot = (): Robot => ({
   phase: 'idle',
   done: 0,
   total: 0,
@@ -57,12 +57,6 @@ export type Draft = {
 };
 
 export type SlipDraft = {
-  requestId: string;
-  recipient: FeedbackRecipient;
-  tone: FeedbackTone | null;
-  files: FeedbackUpload[];
-  proposalText: string;
-  editProposal: boolean;
   mode: SlipMode;
   note: string;
   secs: number;
@@ -118,11 +112,11 @@ export type State = {
   seededOn: string;
 };
 
-export const emptySlip = (): SlipDraft => ({ requestId: crypto.randomUUID(), recipient: 'robot', tone: null, files: [], proposalText: '', editProposal: false, mode: 'written', note: '', secs: 0, approval: true });
+const emptySlip = (): SlipDraft => ({ mode: 'written', note: '', secs: 0, approval: true });
 
-export const emptyDraft = (): Draft => ({ title: '', context: 'studio', due: 'today', est: 15 });
+const emptyDraft = (): Draft => ({ title: '', context: 'studio', due: 'today', est: 15 });
 
-export const restLevels = () => new Array<number>(BARS).fill(0);
+const restLevels = () => new Array<number>(BARS).fill(0);
 
 export function initialState(now = new Date()): State {
   return {
@@ -223,26 +217,17 @@ const isoDay = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 /** Mark an inbox lot done or open again, keeping its review state truthful (the seed's own lots only use done/doneAt). */
-export function withDone(task: Task, done: boolean, now: Date): Task {
+function withDone(task: Task, done: boolean, now: Date): Task {
   if (!task.prepared) return { ...task, done, doneAt: done ? doneStampAt(now) : null };
   const prepared = { ...task.prepared, review: done ? ('approved' as const) : ('pending' as const), completed: done ? task.prepared.completed : false };
   return { ...task, done, doneAt: null, prepared, bucket: done ? task.bucket : bucketOf(prepared, false, now), slip: done ? task.slip : undefined };
 }
 
 /** File an inbox lot without approving it. */
-export function withFiled(task: Task, now: Date): Task {
+function withFiled(task: Task, now: Date): Task {
   if (!task.prepared) return task;
   const prepared = { ...task.prepared, completed: true };
   return { ...task, done: true, doneAt: null, prepared, bucket: bucketOf(prepared, true, now) };
-}
-
-/** Hand an inbox lot back with instructions. */
-export function withSlip(task: Task, to: 'barbara' | 'the robot', note: string): Task {
-  const slip: Slip = { mode: 'written', note, approval: true, at: '', to, status: 'sent' };
-  const prepared = task.prepared
-    ? { ...task.prepared, review: to === 'barbara' ? ('barbara' as const) : ('changes' as const) }
-    : task.prepared;
-  return { ...task, slip, prepared };
 }
 
 export function reducer(state: State, action: Action, now = new Date()): State {
@@ -329,8 +314,6 @@ export function reducer(state: State, action: Action, now = new Date()): State {
         slip: task?.slip && task.slip.status !== 'returned'
           ? {
               ...emptySlip(),
-              recipient: task.slip.to === 'barbara' ? 'barbara' : 'robot',
-              tone: task.slip.tone ?? null,
               mode: task.slip.mode,
               note: task.slip.note ?? '',
               secs: task.slip.secs ?? 0,
@@ -451,5 +434,3 @@ export function reducer(state: State, action: Action, now = new Date()): State {
     }
   }
 }
-
-export { OWNER, STUDIO };

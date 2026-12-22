@@ -67,7 +67,7 @@ const PAIR_KEY = 'formulary.pair';
 
 export type PairAsk = { id: string; token: string; words: string; who: Who };
 
-export const deviceLabel = () => {
+const deviceLabel = () => {
   const ua = navigator.userAgent;
   if (/iPhone/.test(ua)) return 'iPhone';
   if (/iPad/.test(ua)) return 'iPad';
