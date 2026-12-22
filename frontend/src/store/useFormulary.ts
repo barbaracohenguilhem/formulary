@@ -122,7 +122,7 @@ export type ListView = {
   count: string;
 };
 
-export function buildListView(tasks: Task[], tab: Tab): ListView {
+function buildListView(tasks: Task[], tab: Tab): ListView {
   if (tab === 'archive') {
     const filed = tasks.filter((t) => t.done).sort(byLotDesc);
     return {

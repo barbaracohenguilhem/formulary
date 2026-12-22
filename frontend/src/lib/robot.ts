@@ -22,9 +22,9 @@ import { CATEGORIES, CURATED, PRIORITIES, flagsOf, parseDate, readLot, type Draf
 
 /* ——— the studio's notes: seeded into the store by Claude, never hardcoded ——— */
 
-export type Tier = 'default' | 'quick' | 'complex';
+type Tier = 'default' | 'quick' | 'complex';
 
-export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 
 export type RobotConfig = {
   /** The one mailbox the robot may read, as Gmail's authuser. Empty: the first mailbox it meets is refused. */
@@ -126,11 +126,11 @@ export function readSync(data: Record<string, unknown> | undefined): SyncMeta {
 
 /* ——— places ——— */
 
-export const leaseDoc = (db: Db) => db.doc('meta/lease');
+const leaseDoc = (db: Db) => db.doc('meta/lease');
 export const syncDoc = (db: Db) => db.doc('meta/sync');
 export const configDoc = (db: Db) => db.doc('meta/robot');
-export const counterDoc = (db: Db) => db.doc('counters/lot');
-export const lotId = (threadId: string) => `g-${threadId.replace(/[^A-Za-z0-9_-]/g, '')}`;
+const counterDoc = (db: Db) => db.doc('counters/lot');
+const lotId = (threadId: string) => `g-${threadId.replace(/[^A-Za-z0-9_-]/g, '')}`;
 
 const nowIso = () => new Date().toISOString();
 const today = () => nowIso().slice(0, 10);

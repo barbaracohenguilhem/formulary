@@ -1,4 +1,3 @@
-import { useRef } from 'react';
 import s from '../components/Compose.module.css';
 import { Screen, LotBar } from '../components/Screen';
 import { LabelCap, LabelFrame } from '../components/Label';
@@ -29,7 +28,6 @@ export function ComposeScreen({
   onPatch: (patch: Partial<Draft>) => void;
   onCreate: () => void;
 }) {
-  const input = useRef<HTMLInputElement>(null);
   const inbox = mode === 'inbox';
   const contexts: string[] = inbox ? COMPOSE_CONTEXTS.map((c) => c.chip) : CONTEXTS;
   const context = contexts.includes(draft.context) ? draft.context : contexts[0];
@@ -42,7 +40,6 @@ export function ComposeScreen({
 
         <input
           id="compose-title"
-          ref={input}
           className={s.title}
           value={draft.title}
           placeholder="what needs doing?"
