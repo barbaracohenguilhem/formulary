@@ -12,7 +12,7 @@ import {
   type State,
 } from './model';
 import { stamp, tallyNumber } from '../lib/format';
-import { inArtifact, useDb, useMcp, useSample, useUser, type Db, type Mcp, type Sample } from '../lib/runtime';
+import { inArtifact, useDb, useMcp, useSample, useUser, type Db, type Mcp, type QuerySnap, type Sample } from '../lib/runtime';
 import { describe, setVoice, type Failure } from '../lib/failure';
 import { supabaseDb } from '../lib/sbdb';
 import {
@@ -57,6 +57,7 @@ import {
 } from '../lib/robot';
 
 import { isBarbaraPending, reviewPatch } from '../lib/review';
+import { createResubscribingSlot, startPairingPoll } from '../lib/polling';
 
 const KEY = 'formulary.v1';
 const PREFS = 'formulary.prefs.v1';
@@ -363,49 +364,57 @@ export function useFormulary() {
         render();
         if (got.open && got.closed) resolveFirst();
       };
-      const onError = (which: 'open' | 'closed', again: () => void) => (e: { code: string; message: string }) => {
-        const f = describe(e, 'store');
+      const onFatal = (which: 'open' | 'closed') => (f: Failure) => {
         got = { ...got, [which]: true };
-        if (f.code === 'unavailable' && isAlive()) {
-          // the bridge stopped answering: one fresh subscription is the only recovery
-          window.setTimeout(() => isAlive() && again(), 1500 + Math.random() * 1000);
-          return;
-        }
         dispatch(f.terminal ? { type: 'offline', failure: f } : { type: 'loadFailed', failure: f });
         resolveFirst();
       };
       const lotsOf = (docs: { id: string; data(): Record<string, unknown> | undefined }[]) =>
         docs.map((d) => ({ id: d.id, doc: readLot(d.data()) })).filter((x): x is Lot => !!x.doc);
 
-      const subOpen = () =>
-        unsubs.push(
-          store
-            .collection('lots')
-            .where('open', '==', true)
-            .orderBy('receivedAt', 'desc')
-            .limit(OPEN_LIMIT)
-            .onSnapshot((snap) => {
-              openLots.current = lotsOf(snap.docs);
-              got = { ...got, open: true };
-              settle();
-            }, onError('open', subOpen)),
-        );
-      const subClosed = () =>
-        unsubs.push(
-          store
-            .collection('lots')
-            .where('open', '==', false)
-            .orderBy('closedAt', 'desc')
-            .limit(ARCHIVE_LIMIT)
-            .onSnapshot((snap) => {
-              closedLots.current = lotsOf(snap.docs);
-              archiveCapped.current = snap.size >= ARCHIVE_LIMIT;
-              got = { ...got, closed: true };
-              settle();
-            }, onError('closed', subClosed)),
-        );
-      subOpen();
-      subClosed();
+      unsubs.push(
+        createResubscribingSlot<QuerySnap>({
+          attach: (next, error) =>
+            store
+              .collection('lots')
+              .where('open', '==', true)
+              .orderBy('receivedAt', 'desc')
+              .limit(OPEN_LIMIT)
+              .onSnapshot(next, error),
+          onSnapshot: (snap) => {
+            openLots.current = lotsOf(snap.docs);
+            got = { ...got, open: true };
+            settle();
+          },
+          onUnavailable: () => {
+            got = { ...got, open: true };
+          },
+          onError: onFatal('open'),
+          isAlive,
+        }),
+      );
+      unsubs.push(
+        createResubscribingSlot<QuerySnap>({
+          attach: (next, error) =>
+            store
+              .collection('lots')
+              .where('open', '==', false)
+              .orderBy('closedAt', 'desc')
+              .limit(ARCHIVE_LIMIT)
+              .onSnapshot(next, error),
+          onSnapshot: (snap) => {
+            closedLots.current = lotsOf(snap.docs);
+            archiveCapped.current = snap.size >= ARCHIVE_LIMIT;
+            got = { ...got, closed: true };
+            settle();
+          },
+          onUnavailable: () => {
+            got = { ...got, closed: true };
+          },
+          onError: onFatal('closed'),
+          isAlive,
+        }),
+      );
       unsubs.push(configDoc(store).onSnapshot((snap) => (config.current = readConfig(snap.exists ? snap.data() : undefined)), () => undefined));
       unsubs.push(syncDoc(store).onSnapshot((snap) => (syncMeta.current = readSync(snap.exists ? snap.data() : undefined)), () => undefined));
     },
@@ -537,33 +546,35 @@ export function useFormulary() {
     [subscribe, cloudStatus, toast],
   );
 
-  const pollJoin = useRef<number | null>(null);
+  const pollJoin = useRef<(() => void) | null>(null);
   const waitForYes = useCallback(
     (ask: PairAsk, unsubs: (() => void)[], isAlive: () => boolean) => {
       dispatch({ type: 'pair', pair: { phase: 'waiting', who: ask.who, words: ask.words } });
-      const tick = async () => {
-        if (!isAlive()) return;
+      pollJoin.current?.();
+      pollJoin.current = startPairingPoll(async (isActive) => {
+        if (!isAlive() || !isActive()) return 'stop';
         try {
           const st = await checkJoin(ask);
-          if (!isAlive()) return;
+          if (!isAlive() || !isActive()) return 'stop';
           if (st === 'issued') {
-            if (pollJoin.current) window.clearInterval(pollJoin.current);
+            pollJoin.current?.();
             pollJoin.current = null;
             const who = await currentWho();
+            if (!isAlive()) return 'stop';
             if (who) void startCloud(who, unsubs, isAlive);
             else dispatch({ type: 'pair', pair: { phase: 'error', note: 'joined, but this device is not one of the two · ask barbara' } });
+            return 'stop';
           } else if (st === 'denied' || st === 'expired' || st === 'unknown') {
-            if (pollJoin.current) window.clearInterval(pollJoin.current);
+            pollJoin.current?.();
             pollJoin.current = null;
             dispatch({ type: 'pair', pair: { phase: st === 'denied' ? 'denied' : 'expired' } });
+            return 'stop';
           }
         } catch {
           /* no connection: the next tick asks again */
         }
-      };
-      if (pollJoin.current) window.clearInterval(pollJoin.current);
-      pollJoin.current = window.setInterval(tick, 2500);
-      void tick();
+        return 'continue';
+      }, 2500);
     },
     [startCloud],
   );
@@ -594,7 +605,7 @@ export function useFormulary() {
 
     return () => {
       cloudAlive.current = false;
-      if (pollJoin.current) window.clearInterval(pollJoin.current);
+      pollJoin.current?.();
       pollJoin.current = null;
       unsubs.forEach((u) => u());
       runCtl.current?.abort();
@@ -1120,7 +1131,7 @@ export function useFormulary() {
       },
       pairAgain: () => {
         forgetAsk();
-        if (pollJoin.current) window.clearInterval(pollJoin.current);
+        pollJoin.current?.();
         pollJoin.current = null;
         dispatch({ type: 'pair', pair: { phase: 'who' } });
       },

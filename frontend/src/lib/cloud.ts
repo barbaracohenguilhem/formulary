@@ -7,8 +7,8 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { inArtifact } from './runtime';
 
-const URL_ = (import.meta.env.VITE_SUPABASE_URL as string | undefined) ?? '';
-const KEY = (import.meta.env.VITE_SUPABASE_KEY as string | undefined) ?? '';
+const URL_ = (typeof import.meta.env !== 'undefined' ? (import.meta.env.VITE_SUPABASE_URL as string | undefined) : undefined) ?? '';
+const KEY = (typeof import.meta.env !== 'undefined' ? (import.meta.env.VITE_SUPABASE_KEY as string | undefined) : undefined) ?? '';
 
 export type Who = 'carla' | 'barbara';
 
@@ -122,20 +122,46 @@ export const forgetAsk = () => saveAsk(null);
 
 export type JoinRequest = { id: string; who: Who; label: string; createdAt: string };
 
-export function watchJoinRequests(next: (reqs: JoinRequest[]) => void): () => void {
+export function watchJoinRequests(next: (reqs: JoinRequest[]) => void, client: SupabaseClient = sb()): () => void {
   let alive = true;
+  let inFlight = false;
+  let again = false;
   const load = async () => {
-    const since = new Date(Date.now() - 30 * 60_000).toISOString();
-    const { data } = await sb().from('devices').select('id, who, label, created_at').eq('status', 'pending').gte('created_at', since).order('created_at', { ascending: false });
-    if (alive) next((data ?? []).map((d) => ({ id: d.id, who: d.who as Who, label: d.label, createdAt: d.created_at })));
+    if (!alive) return;
+    if (inFlight) {
+      again = true;
+      return;
+    }
+    inFlight = true;
+    try {
+      const since = new Date(Date.now() - 30 * 60_000).toISOString();
+      const { data } = await client.from('devices').select('id, who, label, created_at').eq('status', 'pending').gte('created_at', since).order('created_at', { ascending: false });
+      if (alive) next((data ?? []).map((d) => ({ id: d.id, who: d.who as Who, label: d.label, createdAt: d.created_at })));
+    } catch {
+      /* transient error; next interval or visibilitychange retries */
+    } finally {
+      inFlight = false;
+      if (again && alive) {
+        again = false;
+        void load();
+      }
+    }
   };
   void load();
-  const channel = sb().channel(`formulary-devices-${Math.random().toString(36).slice(2, 10)}`).on('postgres_changes', { event: '*', schema: 'public', table: 'devices' }, () => void load()).subscribe();
-  const every = setInterval(load, 20_000);
+  const channel = client.channel(`formulary-devices-${Math.random().toString(36).slice(2, 10)}`).on('postgres_changes', { event: '*', schema: 'public', table: 'devices' }, () => void load()).subscribe();
+  const every = setInterval(() => {
+    if (typeof document !== 'undefined' && document.hidden) return;
+    void load();
+  }, 20_000);
+  const onShow = () => {
+    if (typeof document !== 'undefined' && !document.hidden) void load();
+  };
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onShow);
   return () => {
     alive = false;
     clearInterval(every);
-    void sb().removeChannel(channel);
+    if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onShow);
+    void client.removeChannel(channel);
   };
 }
 
