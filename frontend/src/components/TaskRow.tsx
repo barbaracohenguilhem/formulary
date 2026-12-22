@@ -1,7 +1,7 @@
 import s from './Index.module.css';
 import type { Task } from '../types';
 import { leadInk, lot, rowMeta } from '../lib/format';
-import { canApprove } from '../lib/review';
+import { canApprove, isAwaitingBarbara, isRobotQueued } from '../lib/review';
 
 export function TaskRow({
   task,
@@ -17,8 +17,8 @@ export function TaskRow({
   onToggle: () => void;
 }) {
   const [lead, tail] = rowMeta(task, now);
-  const awaitingBarbara = !!task.prepared && !task.prepared.completed && ['barbara', 'changes'].includes(task.prepared.review);
-  const queued = task.prepared?.robot?.state === 'queued';
+  const awaitingBarbara = isAwaitingBarbara(task);
+  const queued = isRobotQueued(task);
   const unready = !task.done && !canApprove(task);
   return (
     <li className={[s.row, saving ? s.rowSaving : ''].join(' ')}>

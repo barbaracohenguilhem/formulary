@@ -3,6 +3,7 @@ import { OWNER, STUDIO, seedTasks } from '../data/seed';
 import { clock, dayLabel, doneStampAt, shiftDays, stamp, thisFriday } from '../lib/format';
 import { bucketOf } from '../lib/inbox';
 import type { Failure } from '../lib/failure';
+import type { JoinRequest } from '../lib/cloud';
 
 export const BARS = 28;
 
@@ -77,8 +78,6 @@ export type Pairing = {
   note?: string;
 };
 
-export type JoinAsk = { id: string; who: 'carla' | 'barbara'; label: string; createdAt: string };
-
 export type State = {
   mode: Mode;
   /** Where an inbox keeps its lots: the claude.ai artifact, or the cloud build's own backend. */
@@ -86,7 +85,7 @@ export type State = {
   /** Set while this device has not joined the cloud build. */
   pair: Pairing | null;
   /** Devices asking to join, shown to a member who can allow them. */
-  joins: JoinAsk[];
+  joins: JoinRequest[];
   /** Cloud build: who this device belongs to. */
   who: 'carla' | 'barbara' | null;
   sync: Sync;
@@ -163,7 +162,7 @@ export type Action =
   | { type: 'robot'; patch: Partial<Robot> }
   | { type: 'backend'; backend: State['backend']; who?: State['who'] }
   | { type: 'pair'; pair: Pairing | null }
-  | { type: 'joins'; joins: JoinAsk[] }
+  | { type: 'joins'; joins: JoinRequest[] }
   | { type: 'showAll'; on: boolean }
   | { type: 'pending'; id: string; on: boolean }
   | { type: 'replace'; task: Task }

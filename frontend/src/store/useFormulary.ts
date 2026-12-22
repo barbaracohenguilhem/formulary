@@ -56,7 +56,7 @@ import {
   type SyncMeta,
 } from '../lib/robot';
 
-import { isBarbaraPending, reviewPatch } from '../lib/review';
+import { BARBARA_REVIEWS, isAwaitingBarbara, isBarbaraPending, isBarbaraReview, reviewPatch } from '../lib/review';
 
 const KEY = 'formulary.v1';
 const PREFS = 'formulary.prefs.v1';
@@ -138,7 +138,7 @@ export function buildListView(tasks: Task[], tab: Tab): ListView {
   const inTab = tasks.filter((t) => t.bucket === bucket).sort(byLotAsc);
   const open = inTab.filter((t) => !t.done);
   const doneCount = inTab.length - open.length;
-  const hero = open.find((task) => !task.prepared || !['barbara', 'changes'].includes(task.prepared.review)) ?? null;
+  const hero = open.find((task) => !isAwaitingBarbara(task)) ?? null;
   const rows = inTab.filter((t) => t.id !== hero?.id);
 
   return {
@@ -168,6 +168,8 @@ const OPEN_LIMIT = 1000;
 const ARCHIVE_LIMIT = 200;
 
 type Lot = { id: string; doc: LotDoc };
+const decodeLots = (docs: { id: string; data(): Record<string, unknown> | undefined }[]): Lot[] =>
+  docs.map((d) => ({ id: d.id, doc: readLot(d.data()) })).filter((x): x is Lot => !!x.doc);
 
 export function useFormulary() {
   const [state, rawDispatch] = useReducer((s: State, a: Action) => reducer(s, a), undefined, load);
@@ -320,20 +322,18 @@ export function useFormulary() {
       if (viewer.current === 'barbara') {
         // Query each actionable status independently. Approved lots are closed to
         // Carla, but must never depend on the 200-item archive window here.
-        const reviews = ['approved', 'barbara', 'changes'] as const;
-        const queries = reviews.map((review) => store.collection('lots')
+        const queries = BARBARA_REVIEWS.map((review) => store.collection('lots')
           .where('completed', '==', false).where('review', '==', review)
           .orderBy('receivedAt', 'desc').limit(OPEN_LIMIT));
         const ready = new Set<string>();
         const failures = new Map<string, Failure>();
         const accept = (review: string, snap: Awaited<ReturnType<typeof queries[number]['get']>>) => {
           if (!isAlive()) return;
-          reviewLots.current[review] = snap.docs.map((d) => ({ id: d.id, doc: readLot(d.data()) }))
-            .filter((l): l is Lot => !!l.doc);
+          reviewLots.current[review] = decodeLots(snap.docs);
           ready.add(review);
           failures.delete(review);
           archiveCapped.current = Object.values(reviewLots.current).some((lots) => lots.length >= OPEN_LIMIT);
-          if (ready.size === reviews.length) {
+          if (ready.size === BARBARA_REVIEWS.length) {
             render();
             const failure = failures.values().next().value;
             if (failure) dispatch({ type: 'loadFailed', failure });
@@ -346,9 +346,9 @@ export function useFormulary() {
           failures.set(review, failure);
           dispatch(failure.terminal ? { type: 'offline', failure } : { type: 'loadFailed', failure });
         };
-        reviews.forEach((review, i) => unsubs.push(queries[i].onSnapshot((snap) => accept(review, snap), (e) => fail(review, e))));
+        BARBARA_REVIEWS.forEach((review, i) => unsubs.push(queries[i].onSnapshot((snap) => accept(review, snap), (e) => fail(review, e))));
         refreshQueue.current = async () => {
-          await Promise.all(reviews.map(async (review, i) => {
+          await Promise.all(BARBARA_REVIEWS.map(async (review, i) => {
             try { accept(review, await queries[i].get()); }
             catch (e) { fail(review, e); }
           }));
@@ -374,9 +374,6 @@ export function useFormulary() {
         dispatch(f.terminal ? { type: 'offline', failure: f } : { type: 'loadFailed', failure: f });
         resolveFirst();
       };
-      const lotsOf = (docs: { id: string; data(): Record<string, unknown> | undefined }[]) =>
-        docs.map((d) => ({ id: d.id, doc: readLot(d.data()) })).filter((x): x is Lot => !!x.doc);
-
       const subOpen = () =>
         unsubs.push(
           store
@@ -385,7 +382,7 @@ export function useFormulary() {
             .orderBy('receivedAt', 'desc')
             .limit(OPEN_LIMIT)
             .onSnapshot((snap) => {
-              openLots.current = lotsOf(snap.docs);
+              openLots.current = decodeLots(snap.docs);
               got = { ...got, open: true };
               settle();
             }, onError('open', subOpen)),
@@ -398,7 +395,7 @@ export function useFormulary() {
             .orderBy('closedAt', 'desc')
             .limit(ARCHIVE_LIMIT)
             .onSnapshot((snap) => {
-              closedLots.current = lotsOf(snap.docs);
+              closedLots.current = decodeLots(snap.docs);
               archiveCapped.current = snap.size >= ARCHIVE_LIMIT;
               got = { ...got, closed: true };
               settle();
@@ -728,9 +725,7 @@ export function useFormulary() {
       if (held.signal.aborted) return;
       // the stubs to read come from the store itself, not from what this view happens to hold
       const unreadSnap = await store.collection('lots').where('read', '==', false).limit(400).get();
-      const unread = unreadSnap.docs
-        .map((d) => ({ id: d.id, doc: readLot(d.data()) }))
-        .filter((x): x is Lot => !!x.doc && x.doc.kind === 'mail');
+      const unread = decodeLots(unreadSnap.docs).filter((x) => x.doc.kind === 'mail');
       const outcome = await read({ db: store, sample: claude, config: config.current, signal: held.signal, onProgress: progress }, unread);
       if (outcome.failure || held.signal.aborted) {
         failure = outcome.failure;
@@ -738,16 +733,14 @@ export function useFormulary() {
       }
 
       // what is open now, read from the store — this view's snapshot may not have caught up with the robot's writes
-      const lotsIn = (docs: { id: string; data(): Record<string, unknown> | undefined }[]) =>
-        docs.map((d) => ({ id: d.id, doc: readLot(d.data()) })).filter((x): x is Lot => !!x.doc);
-      const openNow = lotsIn((await store.collection('lots').where('open', '==', true).limit(OPEN_LIMIT).get()).docs);
+      const openNow = decodeLots((await store.collection('lots').where('open', '==', true).limit(OPEN_LIMIT).get()).docs);
 
       progress({ phase: 'tidying' });
       await tidy(store, openNow).catch(() => 0);
 
       // her notes first: lots she sent back to the robot that are still waiting
       const waiting = await store.collection('lots').where('review', '==', 'changes').limit(20).get();
-      for (const { id, doc } of waiting.docs.map((d) => ({ id: d.id, doc: readLot(d.data()) })).filter((x): x is Lot => !!x.doc && !x.doc.robot)) {
+      for (const { id, doc } of decodeLots(waiting.docs).filter((x) => !x.doc.robot)) {
         if (held.signal.aborted) return;
         robot({ phase: 'revising', on: id });
         const notes = (doc.slips ?? []).filter((x) => x.to === 'the robot').map((x) => x.note).slice(-3);
@@ -886,6 +879,11 @@ export function useFormulary() {
       if (writing.current.has(task.id)) return false;
       writing.current.add(task.id);
       dispatch({ type: 'pending', id: task.id, on: true });
+      const replaceLocalLot = (id: string, doc: LotDoc) => {
+        openLots.current = openLots.current.filter((l) => l.id !== id);
+        closedLots.current = closedLots.current.filter((l) => l.id !== id);
+        (doc.open ? openLots : closedLots).current.push({ id, doc });
+      };
       const attempt = () =>
         serial(task.id, async () => {
           const ref = store.doc(`lots/${task.id}`);
@@ -908,13 +906,11 @@ export function useFormulary() {
           if (viewer.current === 'barbara') {
             if (detailLot.current?.id === task.id) detailLot.current = updated;
             for (const key of Object.keys(reviewLots.current)) reviewLots.current[key] = reviewLots.current[key].filter((l) => l.id !== task.id);
-            if (!saved.completed && ['approved', 'barbara', 'changes'].includes(saved.review)) {
+            if (!saved.completed && isBarbaraReview(saved.review)) {
               reviewLots.current[saved.review] = [...(reviewLots.current[saved.review] ?? []), updated];
             }
           } else {
-            openLots.current = openLots.current.filter((l) => l.id !== task.id);
-            closedLots.current = closedLots.current.filter((l) => l.id !== task.id);
-            (saved.open ? openLots : closedLots).current.push(updated);
+            replaceLocalLot(task.id, saved);
           }
         });
       try {
@@ -932,20 +928,13 @@ export function useFormulary() {
         const code = (e as { code?: string })?.code;
         if (code?.startsWith('review_')) {
           toast((e as Error).message, 5200);
+          const snap = await store.doc(`lots/${task.id}`).get().catch(() => null);
+          const latest = snap?.exists ? readLot(snap.data()) : null;
           if (viewer.current === 'barbara') {
-            const snap = await store.doc(`lots/${task.id}`).get().catch(() => null);
-            const latest = snap?.exists ? readLot(snap.data()) : null;
             if (latest && selectedRef.current === task.id) detailLot.current = { id: task.id, doc: latest };
             await refreshQueue.current?.();
-          }
-          else {
-            const snap = await store.doc(`lots/${task.id}`).get().catch(() => null);
-            const latest = snap?.exists ? readLot(snap.data()) : null;
-            if (latest) {
-              openLots.current = openLots.current.filter((l) => l.id !== task.id);
-              closedLots.current = closedLots.current.filter((l) => l.id !== task.id);
-              (latest.open ? openLots : closedLots).current.push({ id: task.id, doc: latest });
-            }
+          } else if (latest) {
+            replaceLocalLot(task.id, latest);
           }
           return false;
         }
@@ -1016,19 +1005,17 @@ export function useFormulary() {
   }, [state.screen, stopDictation]);
 
   const startDictation = useCallback(() => {
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) {
+    const fallbackToWritten = () => {
       dispatch({ type: 'slip', patch: { mode: 'written' } });
       toast('dictation isn’t available here — type it instead', 4000);
-      return;
-    }
+    };
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) return fallbackToWritten();
     let rec: SpeechRecognitionLike;
     try {
       rec = new SR();
     } catch {
-      dispatch({ type: 'slip', patch: { mode: 'written' } });
-      toast('dictation isn’t available here — type it instead', 4000);
-      return;
+      return fallbackToWritten();
     }
     const base = noteRef.current.trim();
     rec.lang = navigator.language || 'pt-BR';
@@ -1058,9 +1045,7 @@ export function useFormulary() {
     try {
       rec.start();
     } catch {
-      dispatch({ type: 'slip', patch: { mode: 'written' } });
-      toast('dictation isn’t available here — type it instead', 4000);
-      return;
+      return fallbackToWritten();
     }
     recognizer.current = rec;
     dispatch({ type: 'recording', on: true });

@@ -4,7 +4,7 @@
  * open view. This file is the shape of that document and how it reads as a Task.
  * Everything read from the store is shared data — coerced, never trusted.
  */
-import type { Bucket, Prepared, Ref, ReviewState, Slip, Task } from '../types';
+import type { Bucket, Prepared, Ref, ReviewState, RobotState, Slip, Task } from '../types';
 import { clock, dayLabel, shortStamp, stamp, startOfDay } from './format';
 
 export const CATEGORIES = [
@@ -61,12 +61,6 @@ export type DraftDoc = {
   answering?: string;
 };
 
-export type RobotMark = {
-  state: 'queued' | 'preparing' | 'revising' | 'failed';
-  at: string;
-  note?: string;
-};
-
 export type SlipEntry = { at: string; to: 'barbara' | 'the robot'; note: string; mode?: 'voice' | 'written'; secs?: number };
 
 export type RecentMessage = { from: string; at: number; snippet: string; ours: boolean };
@@ -102,7 +96,7 @@ export type LotDoc = {
   draft?: DraftDoc | null;
   prevDraft?: DraftDoc | null;
   draftFail?: Fail | null;
-  robot?: RobotMark | null;
+  robot?: RobotState | null;
   /** A warning to read before approving: payment details, credentials, a login. */
   risk?: string | null;
   review: ReviewState;

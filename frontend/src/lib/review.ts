@@ -1,5 +1,8 @@
-import type { Task, SlipMode } from '../types';
+import type { ReviewState, SlipMode, Task } from '../types';
 import type { LotDoc, SlipEntry } from './inbox';
+
+export const BARBARA_REVIEWS = ['approved', 'barbara', 'changes'] as const;
+export const AWAITING_BARBARA_REVIEWS = ['barbara', 'changes'] as const;
 
 export type ReviewActor = 'carla' | 'barbara' | null;
 export type ReviewAction =
@@ -7,11 +10,14 @@ export type ReviewAction =
   | { kind: 'feedback'; note: string; mode: SlipMode; secs?: number }
   | { kind: 'return'; proposal: string };
 
+export const isBarbaraReview = (review: ReviewState) => (BARBARA_REVIEWS as readonly ReviewState[]).includes(review);
+
 /** Approval is a handoff, not evidence of an email being sent or work being done. */
-export function isBarbaraPending(task: Task): boolean {
-  const p = task.prepared;
-  return !!p && !p.completed && ['approved', 'barbara', 'changes'].includes(p.review);
-}
+export const isBarbaraPending = (task: Task) => !!task.prepared && !task.prepared.completed && isBarbaraReview(task.prepared.review);
+
+export const isAwaitingBarbara = (task: Task) => !!task.prepared && !task.prepared.completed && (AWAITING_BARBARA_REVIEWS as readonly ReviewState[]).includes(task.prepared.review);
+
+export const isRobotQueued = (task: Task) => task.prepared?.robot?.state === 'queued';
 
 function approvalReady(manual: boolean, proposal: string | undefined, robot: LotDoc['robot'], failed: boolean): boolean {
   if (robot && ['queued', 'preparing', 'revising'].includes(robot.state)) return false;
@@ -65,7 +71,7 @@ export function reviewPatch(doc: LotDoc, actor: ReviewActor, action: ReviewActio
       }
       return { completed: true, completedAt: now };
     case 'return': {
-      if (!['approved', 'barbara', 'changes'].includes(doc.review)) reject('review_conflict', 'this lot is already back with carla');
+      if (!isBarbaraReview(doc.review)) reject('review_conflict', 'this lot is already back with carla');
       const proposal = action.proposal.trim();
       if (!proposal || proposal.length > 6000) reject('review_invalid', 'keep the proposal between 1 and 6000 characters');
       return {

@@ -20,7 +20,7 @@ import type { Task } from '../types';
 import type { Robot } from '../store/model';
 import { OWNER } from '../data/seed';
 import { clock, dayLabel, estLabel, stamp, whenOf } from '../lib/format';
-import { canApprove, isBarbaraPending } from '../lib/review';
+import { canApprove, isAwaitingBarbara, isBarbaraPending, isRobotQueued } from '../lib/review';
 
 /**
  * On the seed, actions are simulated (§3): the tap is logged and the receipt line
@@ -66,7 +66,7 @@ function specsOf(task: Task, revising: boolean): SpecRow[] {
 /** What the proposal inset says, and the control it carries, for a lot with no draft yet. */
 function draftState(task: Task, robot: Robot, busyHere: boolean) {
   const p = task.prepared!;
-  if (p.robot?.state === 'queued') return { text: 'queued · the robot prepares it within the hour' };
+  if (isRobotQueued(task)) return { text: 'queued · the robot prepares it within the hour' };
   if (p.robot?.state === 'preparing' || (busyHere && robot.phase === 'drafting')) {
     return { text: 'the robot is reading the whole thread…', act: busyHere ? { text: 'stop' } : undefined };
   }
@@ -125,7 +125,7 @@ export function LabelScreen({
   const proposalEditor = useRef<HTMLTextAreaElement>(null);
   const busyHere = !!robot && robot.on === task.id;
   const revising = busyHere && robot!.phase === 'revising';
-  const queued = p?.robot?.state === 'queued';
+  const queued = isRobotQueued(task);
   const locked = saving || returning || canWrite === false || queued;
   const busyElse = !!robot && robot.phase !== 'idle' && !busyHere;
 
@@ -180,7 +180,7 @@ export function LabelScreen({
 
   const approvedAwaiting = !!p && p.review === 'approved' && !p.completed;
   const delegatedManual = !!p && p.review === 'barbara' && p.manual && !p.completed;
-  const awaitingBarbara = !!p && !p.completed && (p.review === 'barbara' || p.review === 'changes');
+  const awaitingBarbara = isAwaitingBarbara(task);
   const feedback = p?.feedback || task.slip?.note;
   const dictated = p?.feedbackMode === 'voice' || task.slip?.mode === 'voice';
   const actionable = isBarbaraPending(task);
